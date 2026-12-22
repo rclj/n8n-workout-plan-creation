@@ -24,7 +24,7 @@ what worked and never brings back an exercise the trainer removed.
 
 | Path | What it is |
 | --- | --- |
-| `workflows/01-build-exercise-index.json` | Embeds the exercise library for search |
+| `workflows/01-build-exercise-index.json` | Embeds the exercise library and stores it in Supabase |
 | `workflows/02-assessment-to-plan.json` | The main workflow |
 | `workflows/03-error-handler.json` | Logs failures from the other workflows |
 | `data/exercise_library.csv` | The 40 exercises |
@@ -34,27 +34,28 @@ what worked and never brings back an exercise the trainer removed.
 
 ## Setup
 
-1. In n8n, create the data table `lab_exercise_library` from the CSV, and the tables
+1. In a Supabase project, run the two SQL files in order.
+2. In n8n, create the data table `lab_exercise_library` from the CSV, and the tables
    `lab_processed_events`, `lab_review_queue`, `lab_delivered_plans`, `lab_ai_feedback`
    and `lab_incidents` with the columns shown in the workflow nodes.
-2. Import the three workflows. In each node, choose your own data tables and your OpenAI
-   and Gemini credentials.
-3. In the settings of workflows 01 and 02, set workflow 03 as the error workflow.
-4. Run workflow 01 once, publish workflow 02, then send the sample request:
+3. Import the three workflows. In each node, choose your own data tables and your
+   Supabase, OpenAI and Gemini credentials. The Supabase credential needs the project URL
+   and a secret key.
+4. In the settings of workflows 01 and 02, set workflow 03 as the error workflow.
+5. Run workflow 01 once, publish workflow 02, then send the sample request:
 
    ```sh
    curl -X POST https://YOUR-INSTANCE.app.n8n.cloud/webhook/fitness-assessment \
      -H 'Content-Type: application/json' -d @examples/assessment.json
    ```
 
-5. Open the link in the `review_url` column of `lab_review_queue` to review the plan.
+6. Open the link in the `review_url` column of `lab_review_queue` to review the plan.
 
 Keys stay in n8n credentials and never go in this repository.
 
 ## Known limits
 
 - The webhook has no authentication, so it must not be public in real use.
-- The search index lives in memory and is lost when n8n restarts. A request that fails
-  halfway cannot be sent again. The SQL files fix both, but the workflows do not use
-  them yet.
+- A request that fails halfway cannot be sent again. `002_event_claims.sql` has the fix,
+  but the workflow does not use it yet.
 - The rules cover a small, fictional library. They do not replace professional advice.

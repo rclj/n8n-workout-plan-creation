@@ -12,8 +12,8 @@ create table public.documents (
   embedding extensions.vector(1536)
 );
 
--- Running the index workflow twice must fail loudly instead of storing duplicates.
--- To rebuild the index: truncate public.documents; then run Sports 01 again.
+-- One row per exercise. The index workflow clears the table before it rebuilds it,
+-- and this index makes any duplicate fail loudly.
 create unique index documents_exercise_id_key
   on public.documents ((metadata ->> 'exercise_id'));
 

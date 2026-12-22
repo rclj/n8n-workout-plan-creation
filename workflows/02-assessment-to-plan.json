@@ -209,16 +209,20 @@
       "parameters": {
         "mode": "retrieve-as-tool",
         "toolDescription": "Search the exercise library. Query with a movement pattern, equipment, muscle or level, e.g. \"pull exercise resistance band beginner\". Returns exercises with exact exercise_id, equipment, level and the injuries they are not suitable for.",
-        "memoryKey": {
+        "tableName": {
           "__rl": true,
-          "mode": "id",
-          "value": "exercise_library"
+          "mode": "list",
+          "value": "documents",
+          "cachedResultName": "documents"
         },
-        "topK": 8
+        "topK": 8,
+        "options": {
+          "queryName": "match_documents"
+        }
       },
       "id": "3308b013-f2dd-4b89-90d4-34739c0e1034",
       "name": "exercise_library",
-      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
       "typeVersion": 1.4,
       "position": [
         1648,
