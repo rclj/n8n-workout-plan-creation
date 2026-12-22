@@ -1,0 +1,23 @@
+{
+  "client_id": "C-1001",
+  "assessment_date": "2027-03-10",
+  "name": "Marta Silva",
+  "age": 38,
+  "goal": "fat_loss",
+  "fitness_level": "beginner",
+  "days_per_week": 3,
+  "session_minutes": 45,
+  "equipment": [
+    "dumbbell",
+    "resistance_band",
+    "bench"
+  ],
+  "injuries": [
+    "knee"
+  ],
+  "notes": "Knee much better on stairs, still avoid deep knee flexion.",
+  "progress": {
+    "sessions_completed_pct": 85,
+    "client_feedback": "Feels stronger and wants more variety. Bench press felt easy by week 4."
+  }
+}

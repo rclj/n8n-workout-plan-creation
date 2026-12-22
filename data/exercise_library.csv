@@ -1,0 +1,41 @@
+exercise_id,name,pattern,equipment,level,contraindications,muscles,cue
+EX001,Bodyweight squat,squat,,beginner,knee,"quads,glutes","Sit hips back and down, knees track over toes."
+EX002,Goblet squat,squat,dumbbell,beginner,knee,"quads,glutes,core","Hold the dumbbell at the chest, elbows inside knees."
+EX003,Back squat,squat,"barbell,squat_rack",intermediate,"knee,lower_back","quads,glutes","Brace, bar over mid-foot, break at hips and knees together."
+EX004,Box squat,squat,box,beginner,knee,"quads,glutes","Sit to a box at knee height, stand without rocking."
+EX005,Front squat,squat,"barbell,squat_rack",advanced,"knee,wrist","quads,core","Elbows high, upright torso."
+EX006,Glute bridge,hinge,,beginner,,"glutes,hamstrings","Drive through heels, squeeze glutes at the top."
+EX007,Dumbbell Romanian deadlift,hinge,dumbbell,beginner,lower_back,"hamstrings,glutes","Soft knees, hinge until hamstrings stretch, neutral spine."
+EX008,Conventional deadlift,hinge,barbell,intermediate,lower_back,posterior_chain,"Bar close, lats tight, push the floor away."
+EX009,Kettlebell swing,hinge,kettlebell,intermediate,lower_back,"glutes,hamstrings","Hips snap forward, arms are ropes."
+EX010,Hip thrust,hinge,"bench,barbell",intermediate,,glutes,"Upper back on bench, ribs down, full hip extension."
+EX011,Resistance band good morning,hinge,resistance_band,beginner,lower_back,hamstrings,"Band under feet and behind neck, hinge slowly."
+EX012,Push-up,push_horizontal,,beginner,"wrist,shoulder","chest,triceps","Body in one line, elbows ~45 degrees."
+EX013,Incline push-up,push_horizontal,bench,beginner,wrist,"chest,triceps","Hands on bench, easier regression of push-up."
+EX014,Dumbbell bench press,push_horizontal,"dumbbell,bench",beginner,shoulder,"chest,triceps","Shoulder blades pinned, control the descent."
+EX015,Barbell bench press,push_horizontal,"barbell,bench",intermediate,shoulder,"chest,triceps","Feet planted, slight arch, bar to lower chest."
+EX016,Dumbbell overhead press,push_vertical,dumbbell,beginner,shoulder,"shoulders,triceps","Ribs down, press up and slightly back."
+EX017,Landmine press,push_vertical,"barbell,landmine",intermediate,,"shoulders,chest",Shoulder-friendly angled press.
+EX018,Pike push-up,push_vertical,,intermediate,"wrist,shoulder",shoulders,"Hips high, head travels in front of hands."
+EX019,Dumbbell row,pull_horizontal,"dumbbell,bench",beginner,,"lats,upper_back","Pull elbow to hip, no torso twist."
+EX020,Resistance band row,pull_horizontal,resistance_band,beginner,,upper_back,Squeeze shoulder blades together.
+EX021,Inverted row,pull_horizontal,"squat_rack,barbell",intermediate,,"upper_back,lats","Body rigid, chest to bar."
+EX022,Seated cable row,pull_horizontal,cable_machine,beginner,,"upper_back,lats","Tall chest, pause at the squeeze."
+EX023,Lat pulldown,pull_vertical,cable_machine,beginner,,lats,"Pull bar to upper chest, avoid leaning back."
+EX024,Pull-up,pull_vertical,pullup_bar,advanced,shoulder,"lats,biceps",Full hang to chin over bar.
+EX025,Band-assisted pull-up,pull_vertical,"pullup_bar,resistance_band",intermediate,shoulder,"lats,biceps","Band under knee, control the lowering."
+EX026,Reverse lunge,lunge,,beginner,knee,"quads,glutes","Step back, both knees ~90 degrees."
+EX027,Dumbbell split squat,lunge,dumbbell,beginner,knee,"quads,glutes","Stay tall, front heel planted."
+EX028,Bulgarian split squat,lunge,"dumbbell,bench",intermediate,knee,"quads,glutes","Rear foot on bench, front shin vertical-ish."
+EX029,Step-up,lunge,box,beginner,knee,"quads,glutes","Drive through the top foot, no push-off from the floor."
+EX030,Plank,core,,beginner,shoulder,core,"Glutes tight, ribs down, breathe."
+EX031,Dead bug,core,,beginner,,core,Low back pressed into the floor.
+EX032,Pallof press,core,resistance_band,beginner,,"core,obliques","Resist rotation, press straight out."
+EX033,Side plank,core,,beginner,shoulder,obliques,Hips stacked and lifted.
+EX034,Hanging knee raise,core,pullup_bar,intermediate,shoulder,"core,hip_flexors","No swinging, curl pelvis up."
+EX035,Bird dog,core,,beginner,,"core,glutes","Opposite arm and leg, keep hips level."
+EX036,Brisk incline walk,conditioning,treadmill,beginner,,cardio,"Conversational pace, 10-15% incline."
+EX037,Stationary bike intervals,conditioning,stationary_bike,beginner,,cardio,30s hard / 90s easy.
+EX038,Rowing machine,conditioning,rowing_machine,intermediate,lower_back,"cardio,back","Legs, then hips, then arms."
+EX039,Jump rope,conditioning,jump_rope,intermediate,knee,"cardio,calves","Small hops, wrists turn the rope."
+EX040,Burpee,conditioning,,advanced,"knee,wrist,shoulder",full_body,"Chest to floor, jump at the top."

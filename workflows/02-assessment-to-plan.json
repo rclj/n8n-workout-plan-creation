@@ -1,0 +1,2161 @@
+{
+  "name": "Sports 02 · Assessment → AI workout plan (HITL)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fitness-assessment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b42293f5-c94d-4a5b-97aa-d3d8465043ec",
+      "name": "Assessment submitted",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst norm = s => String(s ?? '').trim().toLowerCase().replace(/[\\s-]+/g, '_');\nconst toList = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(norm).filter(Boolean);\nconst errors = [];\nfor (const k of ['client_id','assessment_date','name','age','goal','fitness_level','days_per_week','session_minutes']) {\n  if (body[k] === undefined || body[k] === null || body[k] === '') errors.push('missing ' + k);\n}\nconst a = {\n  ...body,\n  goal: norm(body.goal),\n  fitness_level: norm(body.fitness_level),\n  age: Number(body.age),\n  days_per_week: Number(body.days_per_week),\n  session_minutes: Number(body.session_minutes),\n  equipment: toList(body.equipment),\n  injuries: toList(body.injuries),\n};\nconst goals = ['fat_loss','strength','hypertrophy','general_fitness','endurance'];\nconst levels = ['beginner','intermediate','advanced'];\nif (a.goal && !goals.includes(a.goal)) errors.push('goal must be one of: ' + goals.join(', '));\nif (a.fitness_level && !levels.includes(a.fitness_level)) errors.push('fitness_level must be one of: ' + levels.join(', '));\nif (!(a.days_per_week >= 2 && a.days_per_week <= 6)) errors.push('days_per_week must be 2-6');\nif (!(a.session_minutes >= 20 && a.session_minutes <= 120)) errors.push('session_minutes must be 20-120');\nconst request_id = a.client_id + ':' + a.assessment_date;\nreturn [{ json: { ok: errors.length === 0, errors, request_id, assessment: a } }];"
+      },
+      "id": "75256a80-d267-4332-ab54-e9b82dd3b491",
+      "name": "Normalize & validate assessment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7c116e88-5a9c-41fe-8f5c-727d05fc7aca",
+      "name": "Valid input?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"accepted\", request_id: $json.request_id, review_queue: \"data table lab_review_queue\" }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "cd1c4748-4635-4386-a1dc-544cea082a41",
+      "name": "Respond 202 accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        656,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RRBKMhHWAklfZnO6",
+          "cachedResultName": "lab_processed_events"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event_key",
+              "keyValue": "=assessment:{{ $json.request_id }}"
+            }
+          ]
+        }
+      },
+      "id": "0f159bf0-efb6-430e-856c-d0201e4a9532",
+      "name": "First time seen? (dedupe)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RRBKMhHWAklfZnO6",
+          "cachedResultName": "lab_processed_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_key": "=assessment:{{ $json.request_id }}",
+            "workflow": "sports"
+          },
+          "schema": [
+            {
+              "id": "event_key",
+              "displayName": "event_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1985bfb-6530-4e39-bbeb-3baae781812c",
+      "name": "Claim event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Normalize & validate assessment').first().json;\nconst previous = $('Summarize previous plan').first().json.previous ?? null;\nconst attempt = ($json.attempt ?? 0) + 1;\nconst feedback = $json.feedback ?? null;\nlet prompt = 'Client assessment:\\n' + JSON.stringify(ctx.assessment, null, 2) + '\\n\\n';\nif (previous) {\n  prompt += 'This is a FOLLOW-UP plan. History:\\n' + previous.summary + '\\n\\n' +\n    'Follow-up rules: keep roughly half of the exercises the client already knows and progress them (at most +1 set per exercise, or more reps or less rest); ' +\n    'replace the rest with new safe exercises for variety; never use exercises the trainer removed; if adherence was below 60%, do not add sets. ' +\n    'In the rationale, say what you kept, progressed and changed, and why.\\n\\n';\n}\nif (feedback) {\n  prompt += 'Your previous plan was NOT accepted. Fix every issue below and keep what was fine.\\n\\nFeedback:\\n' + feedback +\n            '\\n\\nPrevious plan:\\n' + JSON.stringify($json.prev_plan) + '\\n\\n';\n}\nprompt += 'Search the exercise library, then return the 4-week plan as JSON.';\nreturn [{ json: {\n  request_id: ctx.request_id,\n  assessment: ctx.assessment,\n  previous,\n  attempt,\n  reviewer_round: $json.reviewer_round ?? 0,\n  initial_violations: $json.initial_violations ?? null,\n  prompt,\n} }];"
+      },
+      "id": "8ac4e0c8-da12-4b7e-b200-14428f4771fa",
+      "name": "Build agent prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"rejected\", errors: $json.errors }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "1fed4d87-1725-49bd-a6c4-10f29f614e91",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        656,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an assistant to a certified personal trainer. You draft 4-week training plans that the trainer reviews before the client sees them.\n\nHard rules:\n- Use ONLY exercises returned by the exercise_library tool. Copy the exact exercise_id (e.g. EX014). Never invent exercises or IDs.\n- Search the library several times (per movement pattern + the client's equipment + \"bodyweight\") before writing.\n- Respect the client's equipment, injuries (see \"Not suitable for injuries\") and fitness level (never above it).\n- Exactly days_per_week sessions, 3-8 exercises each.\n- Each session must fit session_minutes: estimate 45 s per set + rest_seconds per set + 5 min warm-up.\n- Across the week include lower body (squat/hinge/lunge), push and pull movements whenever a safe option exists.\n- Beginners: max 4 sets per exercise; intermediate 5; advanced 6. Rest 30-300 s.\n- reps format: \"8-10\", \"12\" or \"30s\".\n- If you receive feedback, fix every issue listed; prefer the suggested substitutes.\n- For a follow-up plan, use the history in the prompt: progress what worked (max +1 set per exercise), add variety, and never reuse exercises the trainer removed.",
+          "maxIterations": 12
+        }
+      },
+      "id": "f771b8a6-2a4f-43db-85a0-a432c464852a",
+      "name": "Plan generator agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1536,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the exercise library. Query with a movement pattern, equipment, muscle or level, e.g. \"pull exercise resistance band beginner\". Returns exercises with exact exercise_id, equipment, level and the injuries they are not suitable for.",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "exercise_library"
+        },
+        "topK": 8
+      },
+      "id": "3308b013-f2dd-4b89-90d4-34739c0e1034",
+      "name": "exercise_library",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        1648,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"plan_name\":{\"type\":\"string\"},\"weeks\":{\"type\":\"integer\"},\"rationale\":{\"type\":\"string\",\"description\":\"2-3 sentences: why this structure fits the client\"},\"sessions\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"day\":{\"type\":\"integer\",\"description\":\"1-7\"},\"focus\":{\"type\":\"string\"},\"exercises\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"exercise_id\":{\"type\":\"string\",\"description\":\"exact id from the library, e.g. EX014\"},\"exercise_name\":{\"type\":\"string\"},\"sets\":{\"type\":\"integer\"},\"reps\":{\"type\":\"string\",\"description\":\"8-10, 12 or 30s\"},\"rest_seconds\":{\"type\":\"integer\"},\"notes\":{\"type\":\"string\"}},\"required\":[\"exercise_id\",\"exercise_name\",\"sets\",\"reps\",\"rest_seconds\"]}}},\"required\":[\"day\",\"focus\",\"exercises\"]}},\"progression\":{\"type\":\"string\",\"description\":\"how load/volume progresses week 1 to 4\"}},\"required\":[\"plan_name\",\"weeks\",\"rationale\",\"sessions\",\"progression\"]}"
+      },
+      "id": "31d7ad6c-7ffb-4313-9a18-746e33f07aff",
+      "name": "Plan JSON schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2032,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build agent prompt').first().json;\nlet plan = $json.output ?? null;\nif (typeof plan === 'string') {\n  try { plan = JSON.parse(plan.replace(/^\\s*```(json)?/, '').replace(/```\\s*$/, '')); } catch (e) { plan = null; }\n}\nreturn [{ json: {\n  request_id: ctx.request_id, assessment: ctx.assessment, previous: ctx.previous ?? null, attempt: ctx.attempt,\n  reviewer_round: ctx.reviewer_round, initial_violations: ctx.initial_violations,\n  plan: plan ?? { plan_name: 'unparseable', sessions: [] },\n} }];"
+      },
+      "id": "1ff2da44-f22a-4a09-95ff-e28b6ef784bb",
+      "name": "Attach context to plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "VYtvuOeJNZspWXAC",
+          "cachedResultName": "lab_exercise_library"
+        },
+        "returnAll": true
+      },
+      "id": "880ae152-3aea-4dfa-a36f-6edfebbb62c6",
+      "name": "Load exercise library",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2064,
+        208
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Attach context to plan').first().json;\nreturn [{ json: { assessment: ctx.assessment, previous: $('Summarize previous plan').first().json.previous ?? null, plan: ctx.plan, library: $input.all().map(i => i.json) } }];"
+      },
+      "id": "3ebb7106-d5fc-4b15-84f8-2465f6831879",
+      "name": "Prepare validation input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2288,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "LEVELS = {\"beginner\": 0, \"intermediate\": 1, \"advanced\": 2}\nMAX_SETS = {\"beginner\": 4, \"intermediate\": 5, \"advanced\": 6}\nLOWER = [\"squat\", \"hinge\", \"lunge\"]\nPUSH = [\"push_horizontal\", \"push_vertical\"]\nPULL = [\"pull_horizontal\", \"pull_vertical\"]\n\ndef csv(v):\n    return [x.strip() for x in str(v or \"\").split(\",\") if x.strip()]\n\ndef reps_ok(r):\n    r = str(r).strip()\n    if r.endswith(\"s\"):\n        n = r[:-1]\n        return n.isdigit() and len(n) <= 3\n    parts = r.split(\"-\")\n    return 1 <= len(parts) <= 2 and all(p.isdigit() and 1 <= len(p) <= 2 for p in parts)\n\ndata = _items[0][\"json\"]\na = data[\"assessment\"]\nplan = data.get(\"plan\") or {}\nlib = {}\nfor e in data.get(\"library\", []):\n    lib[e[\"exercise_id\"]] = {\"id\": e[\"exercise_id\"], \"name\": e[\"name\"], \"pattern\": e[\"pattern\"], \"level\": e[\"level\"],\n                             \"equipment\": csv(e.get(\"equipment\")), \"contra\": csv(e.get(\"contraindications\"))}\nequip = set(a.get(\"equipment\") or [])\ninj = set(a.get(\"injuries\") or [])\nlvl = a.get(\"fitness_level\", \"beginner\")\n\ndef allowed(ex):\n    return set(ex[\"equipment\"]) <= equip and not (set(ex[\"contra\"]) & inj) and LEVELS[ex[\"level\"]] <= LEVELS[lvl]\n\ndef subs(pattern, exclude):\n    out = [e[\"id\"] + \" \" + e[\"name\"] for e in lib.values() if e[\"pattern\"] == pattern and e[\"id\"] != exclude and allowed(e)]\n    return out[:3]\n\nv = []\n\ndef add(code, sev, msg, loc=\"\", sug=None):\n    v.append({\"code\": code, \"severity\": sev, \"message\": msg, \"location\": loc, \"suggested_substitutes\": sug or []})\n\nsessions = plan.get(\"sessions\")\nif not isinstance(sessions, list):\n    add(\"SCHEMA_INVALID\", \"error\", \"plan.sessions is missing or not a list\")\n    sessions = []\nif len(sessions) != int(a[\"days_per_week\"]):\n    add(\"SESSION_COUNT\", \"error\", \"Plan has %d sessions, client trains %d days/week.\" % (len(sessions), int(a[\"days_per_week\"])))\n\nused = set()\nminutes_list = []\nfor si, s in enumerate(sessions):\n    exs = s.get(\"exercises\") or []\n    loc_s = \"session %d (day %s)\" % (si + 1, s.get(\"day\"))\n    if not (3 <= len(exs) <= 8):\n        add(\"EXERCISE_COUNT\", \"error\", \"%d exercises; must be between 3 and 8.\" % len(exs), loc_s)\n    ids = [x.get(\"exercise_id\") for x in exs]\n    if len(ids) != len(set(ids)):\n        add(\"DUPLICATE_EXERCISE\", \"warning\", \"Same exercise appears twice in one session.\", loc_s)\n    secs = 0\n    for x in exs:\n        sets = int(x.get(\"sets\") or 0)\n        rest = int(x.get(\"rest_seconds\") or 0)\n        secs += sets * (45 + rest)\n        eid = x.get(\"exercise_id\")\n        loc = loc_s + \" / \" + str(eid)\n        ex = lib.get(eid)\n        if ex is None:\n            add(\"UNKNOWN_EXERCISE\", \"error\", \"exercise_id is not in the exercise library (possible hallucination).\", loc)\n            continue\n        used.add(ex[\"pattern\"])\n        missing = sorted(set(ex[\"equipment\"]) - equip)\n        if missing:\n            add(\"EQUIPMENT_UNAVAILABLE\", \"error\", ex[\"name\"] + \" needs \" + \", \".join(missing) + \" which the client does not have.\", loc, subs(ex[\"pattern\"], eid))\n        clash = sorted(set(ex[\"contra\"]) & inj)\n        if clash:\n            add(\"CONTRAINDICATED\", \"error\", ex[\"name\"] + \" is not suitable for \" + \", \".join(clash) + \".\", loc, subs(ex[\"pattern\"], eid))\n        if LEVELS[ex[\"level\"]] > LEVELS[lvl]:\n            add(\"LEVEL_TOO_HIGH\", \"error\", ex[\"name\"] + \" is \" + ex[\"level\"] + \"; client is \" + lvl + \".\", loc, subs(ex[\"pattern\"], eid))\n        if not (1 <= sets <= MAX_SETS[lvl]):\n            add(\"SETS_OUT_OF_RANGE\", \"error\", \"%d sets; allowed 1-%d for %s.\" % (sets, MAX_SETS[lvl], lvl), loc)\n        if not (30 <= rest <= 300):\n            add(\"REST_OUT_OF_RANGE\", \"warning\", \"Rest %ds outside 30-300s.\" % rest, loc)\n        if not reps_ok(x.get(\"reps\", \"\")):\n            add(\"REPS_FORMAT\", \"warning\", \"Reps '%s' should look like 8-10, 12 or 30s.\" % x.get(\"reps\"), loc)\n    minutes = round(5 + secs / 60.0, 1)\n    minutes_list.append(minutes)\n    if minutes > float(a[\"session_minutes\"]) * 1.1:\n        add(\"SESSION_TOO_LONG\", \"error\", \"Estimated %s min > %d min available. Cut sets or rest.\" % (minutes, int(a[\"session_minutes\"])), loc_s)\n\nif a.get(\"goal\") != \"endurance\":\n    for label, group in ((\"lower body\", LOWER), (\"push\", PUSH), (\"pull\", PULL)):\n        if not (used & set(group)):\n            feasible = any(e[\"pattern\"] in group and allowed(e) for e in lib.values())\n            if feasible:\n                add(\"UNBALANCED_PLAN\", \"error\", \"No \" + label + \" movement in the whole week.\")\n            else:\n                add(\"NO_SAFE_OPTION\", \"warning\", \"No \" + label + \" exercise in the library fits this client's equipment, injuries and level. Trainer should decide.\")\n\n# ---- Follow-up plan rules (only when the client has an approved previous plan) ----\nprev = data.get(\"previous\")\nif prev:\n    prev_sets = {}\n    for e in prev.get(\"exercises\") or []:\n        prev_sets[e.get(\"id\")] = int(e.get(\"sets\") or 0)\n    removed = set(prev.get(\"trainer_removed_ids\") or [])\n    pct = prev.get(\"sessions_completed_pct\")\n    cur_max = {}\n    for si, s in enumerate(sessions):\n        for x in s.get(\"exercises\") or []:\n            eid = x.get(\"exercise_id\")\n            st = int(x.get(\"sets\") or 0)\n            if st > cur_max.get(eid, 0):\n                cur_max[eid] = st\n            if eid in removed:\n                sug = subs(lib[eid][\"pattern\"], eid) if eid in lib else []\n                add(\"TRAINER_REMOVED_EXERCISE\", \"error\", str(eid) + \" was removed by the trainer in the previous plan; do not bring it back.\",\n                    \"session %d (day %s) / %s\" % (si + 1, s.get(\"day\"), eid), [e for e in sug if e.split(\" \")[0] not in removed])\n    for eid, st in cur_max.items():\n        if eid in prev_sets and st > prev_sets[eid] + 1:\n            add(\"PROGRESSION_TOO_STEEP\", \"error\", \"%s goes from %d to %d sets; at most +1 set per exercise between plans.\" % (eid, prev_sets[eid], st), str(eid))\n        elif eid in prev_sets and st > prev_sets[eid] and pct is not None and float(pct) < 60:\n            add(\"VOLUME_UP_LOW_ADHERENCE\", \"warning\", \"%s gains a set but adherence was only %s%%.\" % (eid, pct), str(eid))\n    if cur_max:\n        overlap = len(set(cur_max) & set(prev_sets)) / float(len(cur_max))\n        if overlap > 0.8:\n            add(\"LOW_VARIETY\", \"warning\", \"%d%% of exercises repeat the previous plan.\" % round(overlap * 100))\n        elif overlap < 0.2:\n            add(\"NO_CONTINUITY\", \"warning\", \"Only %d%% of exercises carry over from the previous plan.\" % round(overlap * 100))\n\nerrors = [x for x in v if x[\"severity\"] == \"error\"]\nreturn [{\"json\": {\"valid\": len(errors) == 0, \"error_count\": len(errors), \"warning_count\": len(v) - len(errors),\n                  \"violations\": v, \"stats\": {\"session_minutes_estimate\": minutes_list, \"patterns_used\": sorted(used)}}}]"
+      },
+      "id": "78e3f022-315d-490b-a87b-7a6f817345fe",
+      "name": "Validate plan (Python rules)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2496,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Attach context to plan').first().json;\nconst validation = $json;\nconst initial_violations = ctx.initial_violations ?? validation.error_count;\nconst needs_repair = !validation.valid && ctx.attempt < 3;\nreturn [{ json: { ...ctx, validation, initial_violations, needs_repair } }];"
+      },
+      "id": "2f7e715b-7ad4-4c7f-8965-25feb785aa1c",
+      "name": "Merge validation result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.needs_repair }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "b6800161-ba3f-4b78-b4bb-21a3acdb31d6"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c328d2b5-1961-4c9b-b660-d07e4fada0d8",
+      "name": "Needs repair?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2944,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $json.validation;\nconst lines = v.violations.filter(x => x.severity === 'error').map(x => {\n  const subs = (x.suggested_substitutes || []).length ? ' Suggested substitutes: ' + x.suggested_substitutes.join('; ') + '.' : '';\n  return '- [' + x.code + '] ' + (x.location ? x.location + ': ' : '') + x.message + subs;\n});\nreturn [{ json: {\n  attempt: $json.attempt,\n  reviewer_round: $json.reviewer_round,\n  initial_violations: $json.initial_violations,\n  prev_plan: $json.plan,\n  feedback: 'Automated validator found ' + lines.length + ' problem(s):\\n' + lines.join('\\n'),\n} }];"
+      },
+      "id": "3ce2f4bc-dedc-4b2e-9915-fb4a842c6ddc",
+      "name": "Prepare repair feedback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2944,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Client:\n{{ JSON.stringify($json.assessment) }}\n\nDraft plan:\n{{ JSON.stringify($json.plan) }}\n\nDeterministic validator notes:\n{{ JSON.stringify($json.validation.violations) }}\n\nScore the plan.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a strict senior strength coach auditing an AI-drafted plan before a human trainer sees it. Score 1-5 each: goal_alignment (does it serve the stated goal?), safety (injuries, level, volume), progression (sensible 4-week progression), clarity (could the client follow it?). overall = average. List concrete issues. Do not rewrite the plan. Be critical: 5 is rare."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "8da225ee-7040-429a-a3a1-6c811b5a15cb",
+      "name": "LLM-as-judge (quality score)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        3168,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "afb1f0ea-a9b9-430f-a501-fccaf0572d25",
+      "name": "Gemini (judge)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        3120,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"scores\":{\"type\":\"object\",\"properties\":{\"goal_alignment\":{\"type\":\"integer\"},\"safety\":{\"type\":\"integer\"},\"progression\":{\"type\":\"integer\"},\"clarity\":{\"type\":\"integer\"}},\"required\":[\"goal_alignment\",\"safety\",\"progression\",\"clarity\"]},\"overall\":{\"type\":\"number\",\"description\":\"average of the four scores\"},\"issues\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"verdict\":{\"type\":\"string\",\"enum\":[\"ready_for_review\",\"needs_attention\"]}},\"required\":[\"scores\",\"overall\",\"issues\",\"verdict\"]}"
+      },
+      "id": "fc84085a-5614-417e-903d-2e03f058ebd7",
+      "name": "Judge schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        3328,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Merge validation result').first().json;\nlet judge = $json.output ?? $json;\nif (typeof judge === 'string') { try { judge = JSON.parse(judge); } catch (e) { judge = null; } }\nif (!judge || typeof judge !== 'object') judge = { overall: null, scores: {}, issues: ['judge output unparseable'] };\nconst v = ctx.validation, a = ctx.assessment;\nconst flags = [];\nif (!v.valid) flags.push(v.error_count + ' rule violation(s) remain after ' + ctx.attempt + ' attempts');\nif (v.violations.some(x => x.code === 'NO_SAFE_OPTION')) flags.push('no safe exercise for a movement pattern');\nif (judge.overall != null && judge.overall < 3.5) flags.push('low judge score ' + judge.overall);\nif (ctx.attempt > 1) flags.push('needed ' + ctx.attempt + ' generation attempts');\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nlet html = '<p><b>' + esc(a.name) + '</b> · ' + esc(a.goal) + ' · ' + esc(a.fitness_level) + ' · ' + a.days_per_week + 'x' + a.session_minutes + ' min · injuries: ' + esc(a.injuries.join(', ') || 'none') + '</p>';\nhtml += '<p><b>AI judge:</b> ' + (judge.overall ?? 'n/a') + '/5 ' + esc(JSON.stringify(judge.scores || {})) + '<br>' + esc((judge.issues || []).join(' · ')) + '</p>';\nif (flags.length) html += '<p><b>Flags:</b> ' + esc(flags.join('; ')) + '</p>';\nif (ctx.previous) {\n  const prevMap = Object.fromEntries((ctx.previous.exercises || []).map(e => [e.id, e]));\n  const cur = {};\n  for (const s of ctx.plan.sessions || []) for (const x of s.exercises || []) {\n    if (!cur[x.exercise_id] || x.sets > cur[x.exercise_id].sets) cur[x.exercise_id] = x;\n  }\n  const kept = [], added = [], dropped = [];\n  for (const [id, x] of Object.entries(cur)) {\n    if (prevMap[id]) kept.push(id + ' ' + (x.exercise_name || '') + ' (' + prevMap[id].sets + ' to ' + x.sets + ' sets)');\n    else added.push(id + ' ' + (x.exercise_name || ''));\n  }\n  for (const id of Object.keys(prevMap)) if (!cur[id]) dropped.push(id + ' ' + prevMap[id].name);\n  html += '<h4>Changes since the plan of ' + esc(ctx.previous.assessment_date) + '</h4><ul>' +\n    '<li><b>Kept and progressed:</b> ' + esc(kept.join('; ') || 'none') + '</li>' +\n    '<li><b>New:</b> ' + esc(added.join('; ') || 'none') + '</li>' +\n    '<li><b>Dropped:</b> ' + esc(dropped.join('; ') || 'none') + '</li></ul>';\n}\nhtml += '<p><i>' + esc(ctx.plan.rationale) + '</i></p>';\nfor (const s of ctx.plan.sessions || []) {\n  html += '<h4>Day ' + s.day + ': ' + esc(s.focus) + '</h4><ul>';\n  for (const x of s.exercises || []) html += '<li>' + esc(x.exercise_id) + ' ' + esc(x.exercise_name) + ': ' + x.sets + ' x ' + esc(x.reps) + ', rest ' + x.rest_seconds + 's</li>';\n  html += '</ul>';\n}\nhtml += '<p><b>Progression:</b> ' + esc(ctx.plan.progression) + '</p>';\nif (v.violations.length) html += '<p><b>Validator notes:</b></p><ul>' + v.violations.map(x => '<li>[' + x.severity + '] ' + esc(x.code) + ': ' + esc(x.message) + '</li>').join('') + '</ul>';\nreturn [{ json: { ...ctx, judge, flags, summary_html: html, plan_json: JSON.stringify(ctx.plan), title: 'Plan for ' + a.name + ' (' + ctx.request_id + ')' } }];"
+      },
+      "id": "a7115b6c-8e1d-42cb-9a4e-70a4ebf142df",
+      "name": "Build review summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3488,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "btuNiOuhc3ZwQXwe",
+          "cachedResultName": "lab_review_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $json.request_id }}",
+            "title": "={{ $json.title }}",
+            "review_url": "={{ $execution.resumeFormUrl }}",
+            "flags": "={{ $json.flags.join(\"; \") || \"none\" }}",
+            "judge_overall": "={{ $json.judge.overall ?? 0 }}",
+            "status": "pending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review_url",
+              "displayName": "review_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "flags",
+              "displayName": "flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "judge_overall",
+              "displayName": "judge_overall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "bfabfb1c-47c2-44a8-8258-d0a11aedd22c",
+      "name": "Add to review queue",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3696,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Approve training plan",
+        "formDescription": "={{ $(\"Build review summary\").first().json.summary_html }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "approve"
+                  },
+                  {
+                    "option": "request_changes"
+                  },
+                  {
+                    "option": "reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Reviewer notes",
+              "fieldType": "textarea"
+            },
+            {
+              "fieldLabel": "Edited plan JSON (optional)",
+              "fieldType": "textarea",
+              "placeholder": "Paste the plan JSON here only if you want to change it"
+            }
+          ]
+        },
+        "limitWaitTime": true,
+        "resumeAmount": 48,
+        "options": {}
+      },
+      "id": "cf15cce4-ba24-4050-9cfe-52ea05a77432",
+      "name": "Wait for trainer approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        3920,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build review summary').first().json;\nconst f = $json;\nlet decision = f['Decision'] ?? 'timeout';\nlet notes = f['Reviewer notes'] ?? '';\nlet plan_final = ctx.plan, edited = false;\nconst raw = String(f['Edited plan JSON (optional)'] ?? '').trim();\nif (raw) {\n  try { plan_final = JSON.parse(raw); edited = true; }\n  catch (e) {\n    if (decision === 'approve') { decision = 'request_changes'; notes = 'Edited JSON was invalid (' + e.message + '). ' + notes; }\n  }\n}\n// Exercises the trainer took out of the AI draft: next plan must not bring them back\nconst idsOf = p => new Set((p?.sessions || []).flatMap(s => (s.exercises || []).map(x => x.exercise_id)));\nconst finalIds = idsOf(plan_final);\nconst trainer_removed_ids = [...idsOf(ctx.plan)].filter(id => !finalIds.has(id)).join(',');\nreturn [{ json: { ...ctx, decision, notes, edited, plan_final, trainer_removed_ids } }];"
+      },
+      "id": "0032db6b-6f4a-49d9-a337-bdce0b289864",
+      "name": "Apply reviewer decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4144,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "approve",
+                    "id": "ef43a87a-0371-43de-9b1a-4679d9cb0537"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "request_changes",
+                    "id": "d964d41f-f015-492f-bb13-9d718cd27ce6"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "reject",
+                    "id": "ae6f2de5-3243-4d70-b068-c16d5b759960"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "timeout"
+        }
+      },
+      "id": "fa7cfbf3-1000-4c05-85be-ea02e7649ede",
+      "name": "Route decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4368,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Apply reviewer decision').first().json;\nreturn [{ json: { assessment: ctx.assessment, previous: $('Summarize previous plan').first().json.previous ?? null, plan: ctx.plan_final, library: $('Load exercise library').all().map(i => i.json) } }];"
+      },
+      "id": "acd126c6-ed62-4551-ad46-6be65f38c753",
+      "name": "Prepare final validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4576,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "LEVELS = {\"beginner\": 0, \"intermediate\": 1, \"advanced\": 2}\nMAX_SETS = {\"beginner\": 4, \"intermediate\": 5, \"advanced\": 6}\nLOWER = [\"squat\", \"hinge\", \"lunge\"]\nPUSH = [\"push_horizontal\", \"push_vertical\"]\nPULL = [\"pull_horizontal\", \"pull_vertical\"]\n\ndef csv(v):\n    return [x.strip() for x in str(v or \"\").split(\",\") if x.strip()]\n\ndef reps_ok(r):\n    r = str(r).strip()\n    if r.endswith(\"s\"):\n        n = r[:-1]\n        return n.isdigit() and len(n) <= 3\n    parts = r.split(\"-\")\n    return 1 <= len(parts) <= 2 and all(p.isdigit() and 1 <= len(p) <= 2 for p in parts)\n\ndata = _items[0][\"json\"]\na = data[\"assessment\"]\nplan = data.get(\"plan\") or {}\nlib = {}\nfor e in data.get(\"library\", []):\n    lib[e[\"exercise_id\"]] = {\"id\": e[\"exercise_id\"], \"name\": e[\"name\"], \"pattern\": e[\"pattern\"], \"level\": e[\"level\"],\n                             \"equipment\": csv(e.get(\"equipment\")), \"contra\": csv(e.get(\"contraindications\"))}\nequip = set(a.get(\"equipment\") or [])\ninj = set(a.get(\"injuries\") or [])\nlvl = a.get(\"fitness_level\", \"beginner\")\n\ndef allowed(ex):\n    return set(ex[\"equipment\"]) <= equip and not (set(ex[\"contra\"]) & inj) and LEVELS[ex[\"level\"]] <= LEVELS[lvl]\n\ndef subs(pattern, exclude):\n    out = [e[\"id\"] + \" \" + e[\"name\"] for e in lib.values() if e[\"pattern\"] == pattern and e[\"id\"] != exclude and allowed(e)]\n    return out[:3]\n\nv = []\n\ndef add(code, sev, msg, loc=\"\", sug=None):\n    v.append({\"code\": code, \"severity\": sev, \"message\": msg, \"location\": loc, \"suggested_substitutes\": sug or []})\n\nsessions = plan.get(\"sessions\")\nif not isinstance(sessions, list):\n    add(\"SCHEMA_INVALID\", \"error\", \"plan.sessions is missing or not a list\")\n    sessions = []\nif len(sessions) != int(a[\"days_per_week\"]):\n    add(\"SESSION_COUNT\", \"error\", \"Plan has %d sessions, client trains %d days/week.\" % (len(sessions), int(a[\"days_per_week\"])))\n\nused = set()\nminutes_list = []\nfor si, s in enumerate(sessions):\n    exs = s.get(\"exercises\") or []\n    loc_s = \"session %d (day %s)\" % (si + 1, s.get(\"day\"))\n    if not (3 <= len(exs) <= 8):\n        add(\"EXERCISE_COUNT\", \"error\", \"%d exercises; must be between 3 and 8.\" % len(exs), loc_s)\n    ids = [x.get(\"exercise_id\") for x in exs]\n    if len(ids) != len(set(ids)):\n        add(\"DUPLICATE_EXERCISE\", \"warning\", \"Same exercise appears twice in one session.\", loc_s)\n    secs = 0\n    for x in exs:\n        sets = int(x.get(\"sets\") or 0)\n        rest = int(x.get(\"rest_seconds\") or 0)\n        secs += sets * (45 + rest)\n        eid = x.get(\"exercise_id\")\n        loc = loc_s + \" / \" + str(eid)\n        ex = lib.get(eid)\n        if ex is None:\n            add(\"UNKNOWN_EXERCISE\", \"error\", \"exercise_id is not in the exercise library (possible hallucination).\", loc)\n            continue\n        used.add(ex[\"pattern\"])\n        missing = sorted(set(ex[\"equipment\"]) - equip)\n        if missing:\n            add(\"EQUIPMENT_UNAVAILABLE\", \"error\", ex[\"name\"] + \" needs \" + \", \".join(missing) + \" which the client does not have.\", loc, subs(ex[\"pattern\"], eid))\n        clash = sorted(set(ex[\"contra\"]) & inj)\n        if clash:\n            add(\"CONTRAINDICATED\", \"error\", ex[\"name\"] + \" is not suitable for \" + \", \".join(clash) + \".\", loc, subs(ex[\"pattern\"], eid))\n        if LEVELS[ex[\"level\"]] > LEVELS[lvl]:\n            add(\"LEVEL_TOO_HIGH\", \"error\", ex[\"name\"] + \" is \" + ex[\"level\"] + \"; client is \" + lvl + \".\", loc, subs(ex[\"pattern\"], eid))\n        if not (1 <= sets <= MAX_SETS[lvl]):\n            add(\"SETS_OUT_OF_RANGE\", \"error\", \"%d sets; allowed 1-%d for %s.\" % (sets, MAX_SETS[lvl], lvl), loc)\n        if not (30 <= rest <= 300):\n            add(\"REST_OUT_OF_RANGE\", \"warning\", \"Rest %ds outside 30-300s.\" % rest, loc)\n        if not reps_ok(x.get(\"reps\", \"\")):\n            add(\"REPS_FORMAT\", \"warning\", \"Reps '%s' should look like 8-10, 12 or 30s.\" % x.get(\"reps\"), loc)\n    minutes = round(5 + secs / 60.0, 1)\n    minutes_list.append(minutes)\n    if minutes > float(a[\"session_minutes\"]) * 1.1:\n        add(\"SESSION_TOO_LONG\", \"error\", \"Estimated %s min > %d min available. Cut sets or rest.\" % (minutes, int(a[\"session_minutes\"])), loc_s)\n\nif a.get(\"goal\") != \"endurance\":\n    for label, group in ((\"lower body\", LOWER), (\"push\", PUSH), (\"pull\", PULL)):\n        if not (used & set(group)):\n            feasible = any(e[\"pattern\"] in group and allowed(e) for e in lib.values())\n            if feasible:\n                add(\"UNBALANCED_PLAN\", \"error\", \"No \" + label + \" movement in the whole week.\")\n            else:\n                add(\"NO_SAFE_OPTION\", \"warning\", \"No \" + label + \" exercise in the library fits this client's equipment, injuries and level. Trainer should decide.\")\n\n# ---- Follow-up plan rules (only when the client has an approved previous plan) ----\nprev = data.get(\"previous\")\nif prev:\n    prev_sets = {}\n    for e in prev.get(\"exercises\") or []:\n        prev_sets[e.get(\"id\")] = int(e.get(\"sets\") or 0)\n    removed = set(prev.get(\"trainer_removed_ids\") or [])\n    pct = prev.get(\"sessions_completed_pct\")\n    cur_max = {}\n    for si, s in enumerate(sessions):\n        for x in s.get(\"exercises\") or []:\n            eid = x.get(\"exercise_id\")\n            st = int(x.get(\"sets\") or 0)\n            if st > cur_max.get(eid, 0):\n                cur_max[eid] = st\n            if eid in removed:\n                sug = subs(lib[eid][\"pattern\"], eid) if eid in lib else []\n                add(\"TRAINER_REMOVED_EXERCISE\", \"error\", str(eid) + \" was removed by the trainer in the previous plan; do not bring it back.\",\n                    \"session %d (day %s) / %s\" % (si + 1, s.get(\"day\"), eid), [e for e in sug if e.split(\" \")[0] not in removed])\n    for eid, st in cur_max.items():\n        if eid in prev_sets and st > prev_sets[eid] + 1:\n            add(\"PROGRESSION_TOO_STEEP\", \"error\", \"%s goes from %d to %d sets; at most +1 set per exercise between plans.\" % (eid, prev_sets[eid], st), str(eid))\n        elif eid in prev_sets and st > prev_sets[eid] and pct is not None and float(pct) < 60:\n            add(\"VOLUME_UP_LOW_ADHERENCE\", \"warning\", \"%s gains a set but adherence was only %s%%.\" % (eid, pct), str(eid))\n    if cur_max:\n        overlap = len(set(cur_max) & set(prev_sets)) / float(len(cur_max))\n        if overlap > 0.8:\n            add(\"LOW_VARIETY\", \"warning\", \"%d%% of exercises repeat the previous plan.\" % round(overlap * 100))\n        elif overlap < 0.2:\n            add(\"NO_CONTINUITY\", \"warning\", \"Only %d%% of exercises carry over from the previous plan.\" % round(overlap * 100))\n\nerrors = [x for x in v if x[\"severity\"] == \"error\"]\nreturn [{\"json\": {\"valid\": len(errors) == 0, \"error_count\": len(errors), \"warning_count\": len(v) - len(errors),\n                  \"violations\": v, \"stats\": {\"session_minutes_estimate\": minutes_list, \"patterns_used\": sorted(used)}}}]"
+      },
+      "id": "c2f57493-636e-4952-b7f6-aa1e49f3b8a7",
+      "name": "Re-validate final plan (Python rules)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9ef9fa76-67e8-4994-8189-a2d8be769a05",
+      "name": "Final plan still valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5024,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pukNrtKFP3EefyxD",
+          "cachedResultName": "lab_delivered_plans"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $(\"Apply reviewer decision\").first().json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "request_id",
+              "id": "request_id",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "client_id",
+              "id": "client_id",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "client_name",
+              "id": "client_name",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "plan_json",
+              "id": "plan_json",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "edited",
+              "id": "edited",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "boolean"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "approved_by",
+              "id": "approved_by",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "assessment_date",
+              "id": "assessment_date",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "fitness_level",
+              "id": "fitness_level",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "trainer_notes",
+              "id": "trainer_notes",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "trainer_removed_ids",
+              "id": "trainer_removed_ids",
+              "readOnly": false,
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "approved_by": "trainer",
+            "assessment_date": "={{ $(\"Apply reviewer decision\").first().json.assessment.assessment_date }}",
+            "client_id": "={{ $(\"Apply reviewer decision\").first().json.assessment.client_id }}",
+            "client_name": "={{ $(\"Apply reviewer decision\").first().json.assessment.name }}",
+            "edited": "={{ $(\"Apply reviewer decision\").first().json.edited }}",
+            "fitness_level": "={{ $(\"Apply reviewer decision\").first().json.assessment.fitness_level }}",
+            "plan_json": "={{ JSON.stringify($(\"Apply reviewer decision\").first().json.plan_final) }}",
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "trainer_notes": "={{ $(\"Apply reviewer decision\").first().json.notes }}",
+            "trainer_removed_ids": "={{ $(\"Apply reviewer decision\").first().json.trainer_removed_ids }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "bf63c677-5dfa-4d76-8e87-d9e644c0e6ff",
+      "name": "Deliver plan (idempotent upsert)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5248,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LnzVYBnd7DLEyd55",
+          "cachedResultName": "lab_ai_feedback"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "workflow": "sports",
+            "decision": "approve",
+            "edited": "={{ $(\"Apply reviewer decision\").first().json.edited }}",
+            "notes": "={{ $(\"Apply reviewer decision\").first().json.notes }}",
+            "judge_overall": "={{ $(\"Apply reviewer decision\").first().json.judge.overall ?? 0 }}",
+            "attempts": "={{ $(\"Apply reviewer decision\").first().json.attempt }}",
+            "initial_violations": "={{ $(\"Apply reviewer decision\").first().json.initial_violations ?? 0 }}"
+          },
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "edited",
+              "displayName": "edited",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "judge_overall",
+              "displayName": "judge_overall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "initial_violations",
+              "displayName": "initial_violations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a28b2523-4d76-47d6-b3b9-88356745dcc5",
+      "name": "Record feedback (approved)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5456,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "btuNiOuhc3ZwQXwe",
+          "cachedResultName": "lab_review_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $(\"Apply reviewer decision\").first().json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "status": "approved"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review_url",
+              "displayName": "review_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "flags",
+              "displayName": "flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "judge_overall",
+              "displayName": "judge_overall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e1982ab3-0b3d-4957-9ee5-b8f318d76ef7",
+      "name": "Close review (approved)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5680,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Apply reviewer decision').first().json;\nlet extra = '';\nif (Array.isArray($json.violations) && $json.violations.length) {\n  extra = '\\nThe trainer edited version broke these rules:\\n' +\n    $json.violations.filter(v => v.severity === 'error').map(v => '- [' + v.code + '] ' + v.location + ': ' + v.message).join('\\n');\n}\nreturn [{ json: {\n  attempt: 0,\n  reviewer_round: (ctx.reviewer_round ?? 0) + 1,\n  initial_violations: ctx.initial_violations,\n  prev_plan: ctx.plan_final,\n  feedback: 'Trainer feedback: ' + (ctx.notes || '(no notes)') + extra,\n} }];"
+      },
+      "id": "6720ff4c-6cb5-46ce-a7a0-08da6893f57f",
+      "name": "Back to planner with notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5248,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LnzVYBnd7DLEyd55",
+          "cachedResultName": "lab_ai_feedback"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "workflow": "sports",
+            "decision": "request_changes",
+            "edited": false,
+            "notes": "={{ $(\"Apply reviewer decision\").first().json.notes }}",
+            "judge_overall": "={{ $(\"Apply reviewer decision\").first().json.judge.overall ?? 0 }}",
+            "attempts": "={{ $(\"Apply reviewer decision\").first().json.attempt }}",
+            "initial_violations": "={{ $(\"Apply reviewer decision\").first().json.initial_violations ?? 0 }}"
+          },
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "edited",
+              "displayName": "edited",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "judge_overall",
+              "displayName": "judge_overall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "initial_violations",
+              "displayName": "initial_violations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9bae289a-1788-4d5d-b772-0c6ad77d7b7d",
+      "name": "Log change request",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4576,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LnzVYBnd7DLEyd55",
+          "cachedResultName": "lab_ai_feedback"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "workflow": "sports",
+            "decision": "reject",
+            "edited": false,
+            "notes": "={{ $(\"Apply reviewer decision\").first().json.notes }}",
+            "judge_overall": "={{ $(\"Apply reviewer decision\").first().json.judge.overall ?? 0 }}",
+            "attempts": "={{ $(\"Apply reviewer decision\").first().json.attempt }}",
+            "initial_violations": "={{ $(\"Apply reviewer decision\").first().json.initial_violations ?? 0 }}"
+          },
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "edited",
+              "displayName": "edited",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "judge_overall",
+              "displayName": "judge_overall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "initial_violations",
+              "displayName": "initial_violations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "56de3e1e-a8c8-466f-8147-e15e7682db96",
+      "name": "Record feedback (rejected)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4576,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "btuNiOuhc3ZwQXwe",
+          "cachedResultName": "lab_review_queue"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "request_id",
+              "keyValue": "={{ $(\"Apply reviewer decision\").first().json.request_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "status": "rejected"
+          },
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "466182c3-5c0b-40f9-a48a-a4a7d5ef256d",
+      "name": "Close review (rejected)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4800,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LnzVYBnd7DLEyd55",
+          "cachedResultName": "lab_ai_feedback"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "workflow": "sports",
+            "decision": "timeout",
+            "edited": false,
+            "notes": "no decision within 48h",
+            "judge_overall": "={{ $(\"Apply reviewer decision\").first().json.judge.overall ?? 0 }}",
+            "attempts": "={{ $(\"Apply reviewer decision\").first().json.attempt }}",
+            "initial_violations": "={{ $(\"Apply reviewer decision\").first().json.initial_violations ?? 0 }}"
+          },
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "edited",
+              "displayName": "edited",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "judge_overall",
+              "displayName": "judge_overall",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "initial_violations",
+              "displayName": "initial_violations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7679583e-9b88-447e-acb2-2e147532798a",
+      "name": "Record timeout",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4576,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FxVRk2j7eywzaqG1",
+          "cachedResultName": "lab_incidents"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $workflow.name }}",
+            "node": "Wait for trainer approval",
+            "message": "=Plan review not completed within 48h for {{ $(\"Apply reviewer decision\").first().json.request_id }}",
+            "execution_id": "={{ $execution.id }}"
+          },
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9bfd8864-1857-45b1-b1be-3fc590846afc",
+      "name": "Raise incident: review timed out",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4800,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 · Event-driven trigger\nA submitted fitness assessment hits the webhook. JS validates the input, answers **202 Accepted** at once (async), then claims the request ID in **lab_processed_events** so duplicate events stop here.",
+        "height": 512,
+        "width": 1264,
+        "color": 7
+      },
+      "id": "3ebe4f01-af2d-45b1-988e-cbddcf092a6d",
+      "name": "Sticky Note 494fc5d3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Agent + RAG + deterministic guardrails\nThe agent searches the exercise library (vector store) and drafts a plan as JSON. **Python** rules check equipment, injuries, level, volume, duration and balance against the **same** library table. Violations + substitutes go back to the agent, max 3 attempts. Still invalid → the trainer decides, with flags.",
+        "height": 544,
+        "width": 1776,
+        "color": 4
+      },
+      "id": "817bc7c0-60c2-4dbd-a444-2f1c2b010ccc",
+      "name": "Sticky Note 324b489c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · LLM-as-judge + human-in-the-loop\nA second LLM scores the plan (rubric). The review link is saved in **lab_review_queue** (column review_url). Execution pauses until the trainer approves / requests changes / rejects. 48 h timeout → incident.",
+        "height": 224,
+        "width": 1136,
+        "color": 6
+      },
+      "id": "06eb8032-7ff8-4ce2-a6f7-8244d4e49372",
+      "name": "Sticky Note 23617b74",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3136,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Delivery + feedback loop\nTrainer edits go through the **same Python rules**. Delivery is an **upsert keyed on request_id**, so a retry never creates a duplicate. Every decision + judge score lands in **lab_ai_feedback** → see *Lab · AI quality metrics*.",
+        "height": 1008,
+        "width": 1488,
+        "color": 3
+      },
+      "id": "a08c6162-7814-480d-a451-2ac633fdc889",
+      "name": "Sticky Note 30e6ffc6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4336,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-6.1-terra"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "c2c51e27-1802-490f-b658-501d363eb1ff",
+      "name": "OpenAI (planner)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1440,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ee22ddbf-016c-4a6d-b008-50372d3d2fe2",
+      "name": "OpenAI embeddings (query)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1648,
+        688
+      ]
+    },
+    {
+      "id": "fe685b56-2585-48f2-8498-f791b1020386",
+      "name": "Load client's previous plans",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        -32
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "lab_delivered_plans",
+          "mode": "id",
+          "value": "pukNrtKFP3EefyxD"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "client_id",
+              "keyValue": "={{ $('Normalize & validate assessment').first().json.assessment.client_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "notes": "Approved plans for this client (plan history). Empty for a first plan.",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2076fb3d-9140-4882-a9a7-070806820721",
+      "name": "Summarize previous plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -32
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Normalize & validate assessment').first().json;\nconst a = ctx.assessment;\n// Previous approved plans for this client, newest first (excluding a re-delivery of this same request)\nconst rows = $input.all().map(i => i.json)\n  .filter(r => r.request_id && r.client_id === a.client_id && r.request_id !== ctx.request_id);\nrows.sort((x, y) => String(y.assessment_date || y.createdAt || '').localeCompare(String(x.assessment_date || x.createdAt || '')));\nconst last = rows[0];\nif (!last) return [{ json: { previous: null, plan_history_count: 0 } }];\nlet plan = null;\ntry { plan = JSON.parse(last.plan_json); } catch (e) { plan = null; }\nif (!plan || !Array.isArray(plan.sessions)) return [{ json: { previous: null, plan_history_count: rows.length, history_note: 'last plan unreadable' } }];\nconst exercises = {};\nfor (const s of plan.sessions) for (const x of s.exercises || []) {\n  const cur = exercises[x.exercise_id];\n  if (!cur || Number(x.sets) > cur.sets) exercises[x.exercise_id] = { id: x.exercise_id, name: x.exercise_name, sets: Number(x.sets), reps: x.reps, rest_seconds: Number(x.rest_seconds) };\n}\nconst removed = String(last.trainer_removed_ids || '').split(',').map(s => s.trim()).filter(Boolean);\nconst progress = a.progress || {};\nconst days = last.assessment_date && a.assessment_date\n  ? Math.round((new Date(a.assessment_date) - new Date(last.assessment_date)) / 86400000) : null;\nconst lines = [];\nlines.push('Previous plan \"' + (plan.plan_name || '') + '\" from the assessment on ' + (last.assessment_date || 'unknown date') + (days != null ? ' (' + days + ' days ago)' : '') + ', level ' + (last.fitness_level || 'unknown') + '.');\nlines.push('Exercises in it (highest sets per exercise): ' + Object.values(exercises).map(e => e.id + ' ' + e.name + ' ' + e.sets + 'x' + e.reps).join('; ') + '.');\nlines.push('Trainer edited it before approval: ' + (last.edited ? 'yes' : 'no') + '.');\nif (removed.length) lines.push('Trainer removed: ' + removed.join(', ') + '. Do not use these again.');\nif (last.trainer_notes) lines.push('Trainer notes: ' + last.trainer_notes);\nif (progress.sessions_completed_pct != null) lines.push('Adherence since then: ' + progress.sessions_completed_pct + '% of sessions completed.');\nif (progress.client_feedback) lines.push('Client feedback: ' + progress.client_feedback);\nreturn [{ json: { plan_history_count: rows.length, previous: {\n  request_id: last.request_id, assessment_date: last.assessment_date || null, fitness_level: last.fitness_level || null,\n  days_since: days, exercises: Object.values(exercises), trainer_removed_ids: removed,\n  trainer_notes: last.trainer_notes || '', sessions_completed_pct: progress.sessions_completed_pct ?? null,\n  summary: lines.join('\\n'),\n} } }];"
+      },
+      "notes": "Direct lookup, not RAG: newest approved plan + trainer edits + adherence, as a short summary for the prompt and the validator."
+    }
+  ],
+  "connections": {
+    "Assessment submitted": {
+      "main": [
+        [
+          {
+            "node": "Normalize & validate assessment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & validate assessment": {
+      "main": [
+        [
+          {
+            "node": "Valid input?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid input?": {
+      "main": [
+        [
+          {
+            "node": "Respond 202 accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 202 accepted": {
+      "main": [
+        [
+          {
+            "node": "First time seen? (dedupe)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First time seen? (dedupe)": {
+      "main": [
+        [
+          {
+            "node": "Claim event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build agent prompt": {
+      "main": [
+        [
+          {
+            "node": "Plan generator agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan generator agent": {
+      "main": [
+        [
+          {
+            "node": "Attach context to plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "exercise_library": {
+      "ai_tool": [
+        [
+          {
+            "node": "Plan generator agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan JSON schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Plan generator agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach context to plan": {
+      "main": [
+        [
+          {
+            "node": "Load exercise library",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load exercise library": {
+      "main": [
+        [
+          {
+            "node": "Prepare validation input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare validation input": {
+      "main": [
+        [
+          {
+            "node": "Validate plan (Python rules)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate plan (Python rules)": {
+      "main": [
+        [
+          {
+            "node": "Merge validation result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge validation result": {
+      "main": [
+        [
+          {
+            "node": "Needs repair?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs repair?": {
+      "main": [
+        [
+          {
+            "node": "Prepare repair feedback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LLM-as-judge (quality score)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare repair feedback": {
+      "main": [
+        [
+          {
+            "node": "Build agent prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM-as-judge (quality score)": {
+      "main": [
+        [
+          {
+            "node": "Build review summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini (judge)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM-as-judge (quality score)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "LLM-as-judge (quality score)",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build review summary": {
+      "main": [
+        [
+          {
+            "node": "Add to review queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to review queue": {
+      "main": [
+        [
+          {
+            "node": "Wait for trainer approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for trainer approval": {
+      "main": [
+        [
+          {
+            "node": "Apply reviewer decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply reviewer decision": {
+      "main": [
+        [
+          {
+            "node": "Route decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route decision": {
+      "main": [
+        [
+          {
+            "node": "Prepare final validation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log change request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record feedback (rejected)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare final validation": {
+      "main": [
+        [
+          {
+            "node": "Re-validate final plan (Python rules)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-validate final plan (Python rules)": {
+      "main": [
+        [
+          {
+            "node": "Final plan still valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final plan still valid?": {
+      "main": [
+        [
+          {
+            "node": "Deliver plan (idempotent upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Back to planner with notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deliver plan (idempotent upsert)": {
+      "main": [
+        [
+          {
+            "node": "Record feedback (approved)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record feedback (approved)": {
+      "main": [
+        [
+          {
+            "node": "Close review (approved)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Back to planner with notes": {
+      "main": [
+        [
+          {
+            "node": "Build agent prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log change request": {
+      "main": [
+        [
+          {
+            "node": "Back to planner with notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record feedback (rejected)": {
+      "main": [
+        [
+          {
+            "node": "Close review (rejected)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record timeout": {
+      "main": [
+        [
+          {
+            "node": "Raise incident: review timed out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI (planner)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Plan generator agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI embeddings (query)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "exercise_library",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim event": {
+      "main": [
+        [
+          {
+            "node": "Load client's previous plans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load client's previous plans": {
+      "main": [
+        [
+          {
+            "node": "Summarize previous plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize previous plan": {
+      "main": [
+        [
+          {
+            "node": "Build agent prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
