@@ -155,7 +155,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Normalize & validate assessment').first().json;\nconst previous = $('Summarize previous plan').first().json.previous ?? null;\nconst attempt = ($json.attempt ?? 0) + 1;\nconst feedback = $json.feedback ?? null;\nlet prompt = 'Client assessment:\\n' + JSON.stringify(ctx.assessment, null, 2) + '\\n\\n';\nif (previous) {\n  prompt += 'This is a FOLLOW-UP plan. History:\\n' + previous.summary + '\\n\\n' +\n    'Follow-up rules: keep roughly half of the exercises the client already knows and progress them (at most +1 set per exercise, or more reps or less rest); ' +\n    'replace the rest with new safe exercises for variety; never use exercises the trainer removed; if adherence was below 60%, do not add sets. ' +\n    'In the rationale, say what you kept, progressed and changed, and why.\\n\\n';\n}\nif (feedback) {\n  prompt += 'Your previous plan was NOT accepted. Fix every issue below and keep what was fine.\\n\\nFeedback:\\n' + feedback +\n            '\\n\\nPrevious plan:\\n' + JSON.stringify($json.prev_plan) + '\\n\\n';\n}\nprompt += 'Search the exercise library, then return the 4-week plan as JSON.';\nreturn [{ json: {\n  request_id: ctx.request_id,\n  assessment: ctx.assessment,\n  previous,\n  attempt,\n  reviewer_round: $json.reviewer_round ?? 0,\n  initial_violations: $json.initial_violations ?? null,\n  prompt,\n} }];"
+        "jsCode": "const ctx = $('Normalize & validate assessment').first().json;\nconst previous = $('Summarize previous plan').first().json.previous ?? null;\nconst attempt = ($json.attempt ?? 0) + 1;\nconst feedback = $json.feedback ?? null;\nlet prompt = 'Client assessment:\\n' + JSON.stringify(ctx.assessment, null, 2) + '\\n\\n';\nif (previous) {\n  prompt += 'This is a FOLLOW-UP plan. History:\\n' + previous.summary + '\\n\\n' +\n    'Follow-up rules: keep roughly half of the exercises the client already knows and progress them (at most +1 set per exercise, or more reps or less rest); ' +\n    'replace the rest with new safe exercises for variety; never use exercises the trainer removed; if adherence was below 60%, do not add sets. ' +\n    'In the rationale, say what you kept, progressed and changed, and why.\\n\\n';\n}\nif (feedback) {\n  prompt += 'Your previous plan was NOT accepted. Fix every issue below and keep what was fine.\\n\\nFeedback:\\n' + feedback +\n            '\\n\\nPrevious plan:\\n' + JSON.stringify($json.prev_plan) + '\\n\\n';\n}\nprompt += 'Search the exercise library, then return the 4-week plan as JSON.';\nreturn [{ json: {\n  request_id: ctx.request_id,\n  assessment: ctx.assessment,\n  previous,\n  attempt,\n  reviewer_round: $json.reviewer_round ?? 0,\n  initial_violations: $json.initial_violations ?? null,\n  started_at: Date.now(),\n  prompt,\n} }];"
       },
       "id": "8ac4e0c8-da12-4b7e-b200-14428f4771fa",
       "name": "Build agent prompt",
@@ -190,7 +190,8 @@
         "hasOutputParser": true,
         "options": {
           "systemMessage": "You are an assistant to a certified personal trainer. You draft 4-week training plans that the trainer reviews before the client sees them.\n\nHard rules:\n- Use ONLY exercises returned by the exercise_library tool. Copy the exact exercise_id (e.g. EX014). Never invent exercises or IDs.\n- Search the library several times (per movement pattern + the client's equipment + \"bodyweight\") before writing.\n- Respect the client's equipment, injuries (see \"Not suitable for injuries\") and fitness level (never above it).\n- Exactly days_per_week sessions, 3-8 exercises each.\n- Each session must fit session_minutes: estimate 45 s per set + rest_seconds per set + 5 min warm-up.\n- Across the week include lower body (squat/hinge/lunge), push and pull movements whenever a safe option exists.\n- Beginners: max 4 sets per exercise; intermediate 5; advanced 6. Rest 30-300 s.\n- reps format: \"8-10\", \"12\" or \"30s\".\n- If you receive feedback, fix every issue listed; prefer the suggested substitutes.\n- For a follow-up plan, use the history in the prompt: progress what worked (max +1 set per exercise), add variety, and never reuse exercises the trainer removed.",
-          "maxIterations": 12
+          "maxIterations": 12,
+          "returnIntermediateSteps": true
         }
       },
       "id": "f771b8a6-2a4f-43db-85a0-a432c464852a",
@@ -206,20 +207,6 @@
       "waitBetweenTries": 5000
     },
     {
-      "parameters": {
-        "mode": "retrieve-as-tool",
-        "toolDescription": "Search the exercise library. Query with a movement pattern, equipment, muscle or level, e.g. \"pull exercise resistance band beginner\". Returns exercises with exact exercise_id, equipment, level and the injuries they are not suitable for.",
-        "tableName": {
-          "__rl": true,
-          "mode": "list",
-          "value": "documents",
-          "cachedResultName": "documents"
-        },
-        "topK": 8,
-        "options": {
-          "queryName": "match_documents"
-        }
-      },
       "id": "3308b013-f2dd-4b89-90d4-34739c0e1034",
       "name": "exercise_library",
       "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
@@ -227,7 +214,21 @@
       "position": [
         1648,
         480
-      ]
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "options": {
+          "queryName": "match_documents"
+        },
+        "tableName": {
+          "__rl": true,
+          "cachedResultName": "documents",
+          "mode": "list",
+          "value": "documents"
+        },
+        "toolDescription": "Search the exercise library. Query with a movement pattern, equipment, muscle or level, e.g. \"pull exercise resistance band beginner\". Returns exercises with exact exercise_id, equipment, level and the injuries they are not suitable for.",
+        "topK": 8
+      }
     },
     {
       "parameters": {
@@ -245,7 +246,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build agent prompt').first().json;\nlet plan = $json.output ?? null;\nif (typeof plan === 'string') {\n  try { plan = JSON.parse(plan.replace(/^\\s*```(json)?/, '').replace(/```\\s*$/, '')); } catch (e) { plan = null; }\n}\nreturn [{ json: {\n  request_id: ctx.request_id, assessment: ctx.assessment, previous: ctx.previous ?? null, attempt: ctx.attempt,\n  reviewer_round: ctx.reviewer_round, initial_violations: ctx.initial_violations,\n  plan: plan ?? { plan_name: 'unparseable', sessions: [] },\n} }];"
+        "jsCode": "const ctx = $('Build agent prompt').first().json;\nlet plan = $json.output ?? null;\nif (typeof plan === 'string') {\n  try { plan = JSON.parse(plan.replace(/^\\s*```(json)?/, '').replace(/```\\s*$/, '')); } catch (e) { plan = null; }\n}\n// Library searches the agent made (for the Langfuse trace)\nconst searches = ($json.intermediateSteps ?? [])\n  .filter(s => s?.action?.tool === 'exercise_library')\n  .map(s => {\n    const obs = typeof s.observation === 'string' ? s.observation : JSON.stringify(s.observation ?? '');\n    const input = s.action.toolInput;\n    return { query: typeof input === 'string' ? input : (input?.input ?? input?.query ?? JSON.stringify(input)),\n             exercise_ids: [...new Set(obs.match(/EX\\d{3}/g) || [])] };\n  });\nreturn [{ json: {\n  request_id: ctx.request_id, assessment: ctx.assessment, previous: ctx.previous ?? null, attempt: ctx.attempt,\n  reviewer_round: ctx.reviewer_round, initial_violations: ctx.initial_violations,\n  started_at: ctx.started_at, agent_ended_at: Date.now(), searches,\n  plan: plan ?? { plan_name: 'unparseable', sessions: [] },\n} }];"
       },
       "id": "1ff2da44-f22a-4a09-95ff-e28b6ef784bb",
       "name": "Attach context to plan",
@@ -306,7 +307,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Attach context to plan').first().json;\nconst validation = $json;\nconst initial_violations = ctx.initial_violations ?? validation.error_count;\nconst needs_repair = !validation.valid && ctx.attempt < 3;\nreturn [{ json: { ...ctx, validation, initial_violations, needs_repair } }];"
+        "jsCode": "const ctx = $('Attach context to plan').first().json;\nconst validation = $json;\nconst initial_violations = ctx.initial_violations ?? validation.error_count;\nconst needs_repair = !validation.valid && ctx.attempt < 3;\nreturn [{ json: { ...ctx, validation, initial_violations, needs_repair, validated_at: Date.now() } }];"
       },
       "id": "2f7e715b-7ad4-4c7f-8965-25feb785aa1c",
       "name": "Merge validation result",
@@ -1694,6 +1695,108 @@
         "jsCode": "const ctx = $('Normalize & validate assessment').first().json;\nconst a = ctx.assessment;\n// Previous approved plans for this client, newest first (excluding a re-delivery of this same request)\nconst rows = $input.all().map(i => i.json)\n  .filter(r => r.request_id && r.client_id === a.client_id && r.request_id !== ctx.request_id);\nrows.sort((x, y) => String(y.assessment_date || y.createdAt || '').localeCompare(String(x.assessment_date || x.createdAt || '')));\nconst last = rows[0];\nif (!last) return [{ json: { previous: null, plan_history_count: 0 } }];\nlet plan = null;\ntry { plan = JSON.parse(last.plan_json); } catch (e) { plan = null; }\nif (!plan || !Array.isArray(plan.sessions)) return [{ json: { previous: null, plan_history_count: rows.length, history_note: 'last plan unreadable' } }];\nconst exercises = {};\nfor (const s of plan.sessions) for (const x of s.exercises || []) {\n  const cur = exercises[x.exercise_id];\n  if (!cur || Number(x.sets) > cur.sets) exercises[x.exercise_id] = { id: x.exercise_id, name: x.exercise_name, sets: Number(x.sets), reps: x.reps, rest_seconds: Number(x.rest_seconds) };\n}\nconst removed = String(last.trainer_removed_ids || '').split(',').map(s => s.trim()).filter(Boolean);\nconst progress = a.progress || {};\nconst days = last.assessment_date && a.assessment_date\n  ? Math.round((new Date(a.assessment_date) - new Date(last.assessment_date)) / 86400000) : null;\nconst lines = [];\nlines.push('Previous plan \"' + (plan.plan_name || '') + '\" from the assessment on ' + (last.assessment_date || 'unknown date') + (days != null ? ' (' + days + ' days ago)' : '') + ', level ' + (last.fitness_level || 'unknown') + '.');\nlines.push('Exercises in it (highest sets per exercise): ' + Object.values(exercises).map(e => e.id + ' ' + e.name + ' ' + e.sets + 'x' + e.reps).join('; ') + '.');\nlines.push('Trainer edited it before approval: ' + (last.edited ? 'yes' : 'no') + '.');\nif (removed.length) lines.push('Trainer removed: ' + removed.join(', ') + '. Do not use these again.');\nif (last.trainer_notes) lines.push('Trainer notes: ' + last.trainer_notes);\nif (progress.sessions_completed_pct != null) lines.push('Adherence since then: ' + progress.sessions_completed_pct + '% of sessions completed.');\nif (progress.client_feedback) lines.push('Client feedback: ' + progress.client_feedback);\nreturn [{ json: { plan_history_count: rows.length, previous: {\n  request_id: last.request_id, assessment_date: last.assessment_date || null, fitness_level: last.fitness_level || null,\n  days_since: days, exercises: Object.values(exercises), trainer_removed_ids: removed,\n  trainer_notes: last.trainer_notes || '', sessions_completed_pct: progress.sessions_completed_pct ?? null,\n  summary: lines.join('\\n'),\n} } }];"
       },
       "notes": "Direct lookup, not RAG: newest approved plan + trainer edits + adherence, as a short summary for the prompt and the validator."
+    },
+    {
+      "id": "367ba102-4781-4678-a61d-c669028fca35",
+      "name": "Build Langfuse trace",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3696,
+        -240
+      ],
+      "parameters": {
+        "jsCode": "// Turns this run into one Langfuse trace (OTLP JSON) plus scores.\n// Privacy: client ID only. Name, free-text notes and client feedback are not sent.\nconst cur = $json;\nconst a = cur.assessment;\nconst hex = (s, len) => {\n  let out = '';\n  for (let i = 0; out.length < len; i++) {\n    let h = 0x811c9dc5 ^ i;\n    for (const c of s + '|' + i) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }\n    out += h.toString(16).padStart(8, '0');\n  }\n  return out.slice(0, len);\n};\nconst round = cur.reviewer_round ?? 0;\nconst traceId = hex(cur.request_id + ':' + $execution.id, 32);\nconst names = [a.name, ...String(a.name ?? '').split(/\\s+/)].filter(n => n && n.length > 2);\nconst clean = v => {\n  let s = typeof v === 'string' ? v : JSON.stringify(v ?? null);\n  for (const n of names) s = s.split(n).join('[client]');\n  return s;\n};\nconst runs = [], seen = new Set();\nfor (let r = 0; r < 30; r++) {\n  let items;\n  try { items = $('Merge validation result').all(0, r); } catch (e) { break; }\n  if (!items?.length) break;\n  const j = items[0].json, key = j.reviewer_round + ':' + j.attempt;\n  if (j.reviewer_round === round && !seen.has(key)) { seen.add(key); runs.push(j); }\n}\nif (!runs.length) runs.push(cur);\nconst now = Date.now();\nconst nano = ms => String(Math.round(ms)) + '000000';\nconst attr = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== null)\n  .map(([key, v]) => ({ key, value: { stringValue: typeof v === 'string' ? v : JSON.stringify(v) } }));\nconst span = (id, parent, name, type, start, end, input, output, extra = {}) => ({\n  traceId, spanId: hex(traceId + id, 16), ...(parent ? { parentSpanId: hex(traceId + parent, 16) } : {}),\n  name, kind: 1, startTimeUnixNano: nano(start), endTimeUnixNano: nano(Math.max(start, end)),\n  attributes: attr({\n    'langfuse.trace.name': 'workout-plan', 'langfuse.session.id': String(a.client_id), 'langfuse.user.id': String(a.client_id),\n    'langfuse.environment': 'lab',\n    'langfuse.trace.metadata.request_id': cur.request_id, 'langfuse.trace.metadata.n8n_execution_id': String($execution.id),\n    'langfuse.trace.metadata.plan_type': cur.previous ? 'follow-up' : 'first',\n    'langfuse.observation.type': type, 'langfuse.observation.input': clean(input), 'langfuse.observation.output': clean(output), ...extra,\n  }),\n});\nconst safe = { goal: a.goal, fitness_level: a.fitness_level, age: a.age, days_per_week: a.days_per_week, session_minutes: a.session_minutes, equipment: a.equipment, injuries: a.injuries,\n  sessions_completed_pct: a.progress?.sessions_completed_pct ?? null, previous_exercises: (cur.previous?.exercises ?? []).map(e => e.id), trainer_removed: cur.previous?.trainer_removed_ids ?? [] };\nlet plannerModel; try { plannerModel = $('OpenAI (planner)').params?.model?.value; } catch (e) {}\nconst root = 'root' + round;\nconst start = runs[0].started_at ?? now;\nconst spans = [span(root, null, round ? 'workout-plan (trainer round ' + round + ')' : 'workout-plan', 'chain', start, now, safe, cur.plan)];\nlet found = new Set(), searchCount = 0;\nfor (const r of runs) {\n  const id = root + ':a' + r.attempt, s0 = r.started_at ?? now, s1 = r.agent_ended_at ?? now;\n  spans.push(span(id, root, 'plan-generator (attempt ' + r.attempt + ')', 'generation', s0, s1, safe, r.plan, { 'langfuse.observation.model.name': plannerModel }));\n  (r.searches ?? []).forEach((q, i) => {\n    searchCount++; q.exercise_ids.forEach(x => found.add(x));\n    spans.push(span(id + ':s' + i, id, 'exercise-library-search', 'retriever', s0, s1, q.query, { count: q.exercise_ids.length, exercise_ids: q.exercise_ids }, q.exercise_ids.length ? {} : { 'langfuse.observation.level': 'WARNING', 'langfuse.observation.status_message': 'search returned no exercises' }));\n  });\n  spans.push(span(id + ':v', root, 'python-rules (attempt ' + r.attempt + ')', 'guardrail', s1, r.validated_at ?? s1, { exercises: (r.plan?.sessions ?? []).flatMap(s => (s.exercises ?? []).map(x => x.exercise_id)) },\n    { valid: r.validation.valid, violations: r.validation.violations }, r.validation.valid ? {} : { 'langfuse.observation.level': 'WARNING', 'langfuse.observation.status_message': r.validation.error_count + ' rule violation(s)' }));\n}\nconst last = runs[runs.length - 1];\nspans.push(span(root + ':j', root, 'llm-judge', 'evaluator', last.validated_at ?? now, now, { plan_attempt: last.attempt }, cur.judge));\nconst scores = [];\nconst num = (name, value, comment) => { if (typeof value === 'number' && isFinite(value)) scores.push({ id: traceId + '-' + name + '-' + round, traceId, name, value, dataType: 'NUMERIC', ...(comment ? { comment: clean(comment).slice(0, 900) } : {}) }); };\nnum('judge_overall', cur.judge?.overall, (cur.judge?.issues ?? []).join(' | '));\nnum('first_draft_violations', cur.initial_violations);\nnum('final_violations', cur.validation?.error_count);\nnum('attempts', cur.attempt);\nnum('exercises_retrieved', found.size);\nreturn [{ json: { trace_id: traceId, search_count: searchCount, scores,\n  otlp: { resourceSpans: [{ resource: { attributes: attr({ 'service.name': 'n8n-sports-02' }) }, scopeSpans: [{ scope: { name: 'n8n' }, spans }] }] } } }];"
+      },
+      "notes": "One trace per assessment. Sends the client ID, never the name or free-text notes.",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "cb1ff470-c56d-4e49-ade6-361fce9b6c24",
+      "name": "Send trace to Langfuse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3920,
+        -240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-langfuse-ingestion-version",
+              "value": "4"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($json.otlp) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://cloud.langfuse.com/api/public/otel/v1/traces"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "9e6a361e-56ce-4e09-974c-0e3ffc17cadb",
+      "name": "Send AI scores to Langfuse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4144,
+        -240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "jsonBody": "={{ JSON.stringify($('Build Langfuse trace').first().json.scores) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://cloud.langfuse.com/api/public/scores"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "8f3f064c-da1f-4f68-b0e6-2ab12fa51504",
+      "name": "Send trainer decision to Langfuse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4368,
+        -240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "jsonBody": "={{ JSON.stringify([{ id: $('Build Langfuse trace').first().json.trace_id + '-trainer_decision-' + ($json.reviewer_round ?? 0), traceId: $('Build Langfuse trace').first().json.trace_id, name: 'trainer_decision', value: $json.decision, dataType: 'CATEGORICAL' }, { id: $('Build Langfuse trace').first().json.trace_id + '-trainer_edited-' + ($json.reviewer_round ?? 0), traceId: $('Build Langfuse trace').first().json.trace_id, name: 'trainer_edited', value: $json.edited ? 1 : 0, dataType: 'BOOLEAN' }]) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://cloud.langfuse.com/api/public/scores"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     }
   ],
   "connections": {
@@ -1927,6 +2030,11 @@
             "node": "Add to review queue",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Build Langfuse trace",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1958,6 +2066,11 @@
         [
           {
             "node": "Route decision",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send trainer decision to Langfuse",
             "type": "main",
             "index": 0
           }
@@ -2151,6 +2264,28 @@
         [
           {
             "node": "Build agent prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Langfuse trace": {
+      "main": [
+        [
+          {
+            "node": "Send trace to Langfuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send trace to Langfuse": {
+      "main": [
+        [
+          {
+            "node": "Send AI scores to Langfuse",
             "type": "main",
             "index": 0
           }
