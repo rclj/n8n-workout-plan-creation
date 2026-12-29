@@ -16,6 +16,9 @@ run in production.
 5. A second model scores the plan. The score informs the trainer and blocks nothing.
 6. The workflow waits up to 48 hours for the trainer to approve, ask for changes or reject.
 7. An approved plan, edited or not, goes through the same Python rules again before delivery.
+8. Each run sends a trace and scores to Langfuse: the searches, the plan, the rule checks,
+   the model's score and the trainer's decision. It sends the client ID but not the name or
+   free-text notes, and a Langfuse failure does not stop the workflow.
 
 A follow-up assessment for the same client uses the last approved plan: it progresses
 what worked and never brings back an exercise the trainer removed.
@@ -31,6 +34,10 @@ what worked and never brings back an exercise the trainer removed.
 | `examples/assessment.json` | A sample request |
 | `supabase/001_vector_store.sql` | pgvector table and search function for the exercises |
 | `supabase/002_event_claims.sql` | Process-once claims that allow a retry after a failure |
+| `scripts/clean_export.py` | Prepares a workflow downloaded from n8n for Git |
+| `scripts/check_workflows.py` | Finds broken connections, written keys and missing retries |
+| `tests/` | Tests for the training rules and for what is sent to Langfuse |
+| `.github/workflows/ci.yml` | Runs the checks and tests on every push and pull request |
 
 ## Setup
 
@@ -40,7 +47,8 @@ what worked and never brings back an exercise the trainer removed.
    and `lab_incidents` with the columns shown in the workflow nodes.
 3. Import the three workflows. In each node, choose your own data tables and your
    Supabase, OpenAI and Gemini credentials. The Supabase credential needs the project URL
-   and a secret key.
+   and a secret key. For Langfuse, use a Basic Auth credential with the public key as the
+   user and the secret key as the password. The URLs point to the EU region.
 4. In the settings of workflows 01 and 02, set workflow 03 as the error workflow.
 5. Run workflow 01 once, publish workflow 02, then send the sample request:
 
@@ -53,9 +61,27 @@ what worked and never brings back an exercise the trainer removed.
 
 Keys stay in n8n credentials and never go in this repository.
 
+## Changing a workflow
+
+1. Edit it in n8n, then download it as JSON.
+2. Clean it: `python scripts/clean_export.py DOWNLOADED.json workflows/02-assessment-to-plan.json`
+3. Run the same checks as CI (needs Python and Node.js):
+
+   ```sh
+   python scripts/check_workflows.py
+   pip install pytest && python -m pytest
+   ```
+
+4. Open a pull request. CI must pass before merging.
+5. Publish in n8n. This step is manual.
+
+To roll back, restore the earlier version in n8n's history, or import the file from an
+earlier commit. After an import, choose the credentials and the error workflow again.
+
 ## Known limits
 
 - The webhook has no authentication, so it must not be public in real use.
 - A request that fails halfway cannot be sent again. `002_event_claims.sql` has the fix,
   but the workflow does not use it yet.
+- CI tests the rules, not the quality of the plans. A prompt change still needs a review.
 - The rules cover a small, fictional library. They do not replace professional advice.
