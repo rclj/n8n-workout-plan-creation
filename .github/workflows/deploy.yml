@@ -1,0 +1,54 @@
+name: Deploy
+
+# A merge to main goes to staging, then to production.
+# To roll back: Actions > Deploy > Run workflow, and give an earlier commit.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to deploy (an earlier one to roll back)
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency: # one deploy at a time
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  DEPLOY_REF: ${{ inputs.ref || github.sha }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # earlier commits are needed to roll back
+      - &deploy
+        name: Deploy
+        env:
+          # "real" changes n8n. Anything else only shows what would happen.
+          DEPLOY_MODE: ${{ vars.DEPLOY_MODE || 'simulate' }}
+          N8N_BASE_URL: ${{ vars.N8N_BASE_URL }}
+          N8N_WORKFLOW_ID: ${{ vars.N8N_WORKFLOW_ID }}
+          N8N_API_KEY: ${{ secrets.N8N_API_KEY }}
+        run: python3 scripts/deploy.py "$GITHUB_JOB" "$DEPLOY_REF"
+
+  production:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production # waits here for approval, once a reviewer is set
+    steps:
+      - *checkout
+      - *deploy

@@ -37,7 +37,10 @@ what worked and never brings back an exercise the trainer removed.
 | `scripts/clean_export.py` | Prepares a workflow downloaded from n8n for Git |
 | `scripts/check_workflows.py` | Finds broken connections, written keys and missing retries |
 | `tests/` | Tests for the training rules and for what is sent to Langfuse |
-| `.github/workflows/ci.yml` | Runs the checks and tests on every push and pull request |
+| `tests/sql/` | Tests for the Supabase SQL, run on a temporary database |
+| `scripts/deploy.py` | Sends the main workflow to n8n through its API |
+| `.github/workflows/ci.yml` | Runs the checks and tests on every pull request |
+| `.github/workflows/deploy.yml` | After a merge: staging, then production |
 
 ## Setup
 
@@ -73,10 +76,31 @@ Keys stay in n8n credentials and never go in this repository.
    ```
 
 4. Open a pull request. CI must pass before merging.
-5. Publish in n8n. This step is manual.
+5. Merge. The deploy to staging starts, then the deploy to production.
 
-To roll back, restore the earlier version in n8n's history, or import the file from an
-earlier commit. After an import, choose the credentials and the error workflow again.
+## Deploying
+
+`main` is what should be running. Each merge runs CI again, deploys to the `staging`
+environment and then to `production`. **By default this is a simulation**: it shows what it
+would do and sends nothing to n8n.
+
+To deploy for real, set these in each GitHub environment (Settings > Environments):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `DEPLOY_MODE` | variable | `real` |
+| `N8N_BASE_URL` | variable | `https://YOUR-INSTANCE.app.n8n.cloud` |
+| `N8N_WORKFLOW_ID` | variable | The workflow to update. For staging, an unpublished copy |
+| `N8N_API_KEY` | secret | An n8n API key (not available on the n8n free trial) |
+
+Add a required reviewer to `production` before you do, or a merge goes live with no approval.
+Required reviewers need a public repository, except on GitHub Enterprise.
+
+Only workflow 02 is deployed. The deploy keeps each environment's credentials, data tables,
+webhook path and error workflow. SQL is tested in CI but applied to Supabase by hand.
+
+To roll back, open Actions > Deploy > Run workflow and give the last good commit. Then
+revert the bad change in a pull request, so that `main` matches production again.
 
 ## Known limits
 
